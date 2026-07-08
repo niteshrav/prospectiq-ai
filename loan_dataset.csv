@@ -1,0 +1,16 @@
+customer_id,customer_name,age,monthly_income,monthly_expenses,avg_balance,transaction_count,credit_utilization,existing_loans,loan_interest_score,digital_activity_score,requested_loan_type,requested_loan_amount
+CUST001,Rahul Sharma,34,85000,42000,120000,72,32,1,86,91,Personal Loan,500000
+CUST002,Priya Mehta,29,62000,38000,75000,58,45,0,78,88,Auto Loan,650000
+CUST003,Amit Jain,41,125000,72000,210000,94,28,1,82,75,Home Loan,2500000
+CUST004,Neha Verma,36,48000,39000,22000,41,68,2,61,63,Personal Loan,300000
+CUST005,Rakesh Singh,45,150000,85000,320000,110,22,1,89,84,Mortgage Loan,3500000
+CUST006,Sunita Rao,31,72000,36000,95000,67,35,0,81,90,Personal Loan,450000
+CUST007,Vikram Patel,39,54000,47000,18000,38,76,2,52,58,Auto Loan,500000
+CUST008,Kavita Joshi,28,93000,41000,160000,80,18,0,91,94,Personal Loan,600000
+CUST009,Mohit Bansal,43,110000,78000,85000,61,55,2,70,66,Home Loan,1800000
+CUST010,Anjali Gupta,33,68000,30000,105000,76,26,0,88,92,Auto Loan,700000
+CUST011,Nitin Agarwal,46,97000,65000,70000,52,48,1,69,71,Personal Loan,400000
+CUST012,Pooja Soni,30,58000,33000,64000,57,39,0,74,86,Personal Loan,350000
+CUST013,Suresh Kumar,50,135000,92000,150000,73,42,2,76,69,Mortgage Loan,3000000
+CUST014,Meena Iyer,37,102000,52000,190000,88,24,1,87,89,Home Loan,2200000
+CUST015,Arjun Malhotra,32,45000,41000,12000,29,82,3,43,51,Personal Loan,250000
