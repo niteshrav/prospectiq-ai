@@ -1,27 +1,123 @@
+from __future__ import annotations
+
+from pathlib import Path
+
 import pandas as pd
 
 
-def prospect_intelligence_agent(row):
-    score = (
-        row["loan_interest_score"] * 0.35
-        + row["digital_activity_score"] * 0.25
-        + min(row["transaction_count"], 100) * 0.20
-        + (100 - row["credit_utilization"]) * 0.20
+DATASET_PATH = Path(__file__).resolve().parent / "loan_dataset.csv"
+
+
+REQUIRED_COLUMNS = {
+    "customer_id",
+    "customer_name",
+    "age",
+    "monthly_income",
+    "monthly_expenses",
+    "avg_balance",
+    "transaction_count",
+    "credit_utilization",
+    "existing_loans",
+    "loan_interest_score",
+    "digital_activity_score",
+    "requested_loan_type",
+    "requested_loan_amount",
+}
+
+
+def _load_dataset() -> pd.DataFrame:
+    if not DATASET_PATH.exists():
+        raise FileNotFoundError(
+            f"Dataset not found at {DATASET_PATH}. "
+            "Ensure loan_dataset.csv is present."
+        )
+
+    df = pd.read_csv(DATASET_PATH)
+
+    missing_columns = REQUIRED_COLUMNS.difference(df.columns)
+
+    if missing_columns:
+        raise ValueError(
+            "Dataset is missing required columns: "
+            + ", ".join(sorted(missing_columns))
+        )
+
+    numeric_columns = [
+        "age",
+        "monthly_income",
+        "monthly_expenses",
+        "avg_balance",
+        "transaction_count",
+        "credit_utilization",
+        "existing_loans",
+        "loan_interest_score",
+        "digital_activity_score",
+        "requested_loan_amount",
+    ]
+
+    for column in numeric_columns:
+        df[column] = pd.to_numeric(df[column], errors="coerce").fillna(0)
+
+    return df
+
+
+def _calculate_lead_score(row: pd.Series) -> float:
+    interest_component = row["loan_interest_score"] * 0.30
+    digital_component = row["digital_activity_score"] * 0.20
+
+    transaction_component = min(
+        row["transaction_count"] / 100 * 100,
+        100,
+    ) * 0.15
+
+    balance_component = min(
+        row["avg_balance"] / 200000 * 100,
+        100,
+    ) * 0.10
+
+    disposable_income = max(
+        row["monthly_income"] - row["monthly_expenses"],
+        0,
     )
 
-    if score >= 80:
-        quality = "High"
-    elif score >= 65:
-        quality = "Medium"
-    else:
-        quality = "Low"
+    income_component = min(
+        disposable_income / 75000 * 100,
+        100,
+    ) * 0.15
 
-    return round(score, 2), quality
+    utilization_score = max(
+        100 - row["credit_utilization"],
+        0,
+    )
+
+    utilization_component = utilization_score * 0.10
+
+    score = (
+        interest_component
+        + digital_component
+        + transaction_component
+        + balance_component
+        + income_component
+        + utilization_component
+    )
+
+    return round(min(max(score, 0), 100), 2)
 
 
-def repayment_capacity_agent(row):
-    disposable_income = row["monthly_income"] - row["monthly_expenses"]
-    suggested_emi = disposable_income * 0.40
+def _classify_lead_quality(score: float) -> str:
+    if score >= 75:
+        return "High"
+
+    if score >= 55:
+        return "Medium"
+
+    return "Low"
+
+
+def _calculate_repayment_capacity(
+    disposable_income: float,
+) -> tuple[float, str]:
+    suggested_emi = max(disposable_income * 0.40, 0)
 
     if suggested_emi >= 25000:
         capacity = "Strong"
@@ -30,102 +126,174 @@ def repayment_capacity_agent(row):
     else:
         capacity = "Weak"
 
-    return int(disposable_income), int(suggested_emi), capacity
+    return round(suggested_emi, 2), capacity
 
 
-def loan_recommendation_agent(row, suggested_emi, lead_quality):
-    income = row["monthly_income"]
-    utilization = row["credit_utilization"]
-    existing_loans = row["existing_loans"]
-
-    eligible_products = []
-
-    if income >= 45000 and utilization <= 65 and existing_loans <= 2:
-        eligible_products.append("Personal Loan")
-
-    if income >= 60000 and utilization <= 60 and existing_loans <= 2:
-        eligible_products.append("Auto Loan")
-
-    if income >= 90000 and suggested_emi >= 20000 and utilization <= 55:
-        eligible_products.append("Home Loan")
-
-    if income >= 120000 and suggested_emi >= 30000 and utilization <= 50:
-        eligible_products.append("Mortgage Loan")
-
-    if not eligible_products:
-        eligible_products.append("Needs Manual Review")
-
-    if lead_quality == "High" and "Needs Manual Review" not in eligible_products:
-        action = "Priority follow-up"
-    elif lead_quality == "Medium":
-        action = "Nurture and verify documents"
-    else:
-        action = "Low priority / manual review"
-
-    return eligible_products, action
-
-
-def underwriting_assistant_agent(row, lead_score, repayment_capacity, eligible_products):
+def _calculate_risk_category(row: pd.Series) -> str:
     risk_points = 0
 
-    if row["credit_utilization"] > 70:
+    if row["credit_utilization"] >= 70:
+        risk_points += 3
+    elif row["credit_utilization"] >= 50:
         risk_points += 2
-    elif row["credit_utilization"] > 50:
+    elif row["credit_utilization"] >= 35:
         risk_points += 1
 
     if row["existing_loans"] >= 3:
-        risk_points += 2
+        risk_points += 3
     elif row["existing_loans"] == 2:
+        risk_points += 2
+    elif row["existing_loans"] == 1:
         risk_points += 1
 
-    if repayment_capacity == "Weak":
-        risk_points += 2
-    elif repayment_capacity == "Moderate":
+    if row["repayment_capacity"] == "Weak":
+        risk_points += 3
+    elif row["repayment_capacity"] == "Moderate":
         risk_points += 1
 
-    if lead_score < 60:
+    if row["requested_loan_amount"] > row["monthly_income"] * 30:
         risk_points += 2
 
-    if risk_points <= 2:
-        risk = "Low"
-        recommendation = "Approve for eligible product after document verification"
-    elif risk_points <= 4:
-        risk = "Medium"
-        recommendation = "Proceed with caution and additional income verification"
-    else:
-        risk = "High"
-        recommendation = "Manual underwriting review recommended"
+    if risk_points >= 6:
+        return "High"
 
-    return risk, recommendation
+    if risk_points >= 3:
+        return "Medium"
+
+    return "Low"
 
 
-def analyze_prospects(csv_path="loan_dataset.csv"):
-    df = pd.read_csv(csv_path)
+def _recommend_products(row: pd.Series) -> str:
+    products: list[str] = []
 
-    results = []
+    requested_product = str(row["requested_loan_type"]).strip()
 
-    for _, row in df.iterrows():
-        lead_score, lead_quality = prospect_intelligence_agent(row)
-        disposable_income, suggested_emi, repayment_capacity = repayment_capacity_agent(row)
-        eligible_products, action = loan_recommendation_agent(row, suggested_emi, lead_quality)
-        risk, underwriting_recommendation = underwriting_assistant_agent(
-            row, lead_score, repayment_capacity, eligible_products
+    if (
+        row["repayment_capacity"] in {"Strong", "Moderate"}
+        and row["risk_category"] != "High"
+    ):
+        products.append(requested_product)
+
+    if (
+        row["monthly_income"] >= 70000
+        and row["risk_category"] == "Low"
+    ):
+        products.append("Pre-approved Personal Loan")
+
+    if (
+        row["avg_balance"] >= 100000
+        and row["risk_category"] == "Low"
+    ):
+        products.append("Premium Credit Line")
+
+    if (
+        row["monthly_income"] >= 100000
+        and row["repayment_capacity"] == "Strong"
+    ):
+        products.append("Home Loan Top-up")
+
+    if not products:
+        products.append("Manual Eligibility Review")
+
+    unique_products = list(dict.fromkeys(products))
+
+    return ", ".join(unique_products)
+
+
+def _next_best_action(row: pd.Series) -> str:
+    if (
+        row["lead_quality"] == "High"
+        and row["risk_category"] == "Low"
+    ):
+        return "Priority follow-up and document verification"
+
+    if (
+        row["lead_quality"] == "High"
+        and row["risk_category"] == "Medium"
+    ):
+        return "Priority follow-up with enhanced risk verification"
+
+    if row["lead_quality"] == "Medium":
+        return "Nurture prospect and verify financial documents"
+
+    return "Low-priority follow-up or manual review"
+
+
+def _underwriting_recommendation(row: pd.Series) -> str:
+    if (
+        row["risk_category"] == "Low"
+        and row["repayment_capacity"] == "Strong"
+    ):
+        return (
+            "Proceed to policy and document verification for an "
+            "eligible product."
         )
 
-        results.append({
-            "customer_id": row["customer_id"],
-            "customer_name": row["customer_name"],
-            "requested_loan_type": row["requested_loan_type"],
-            "monthly_income": row["monthly_income"],
-            "lead_score": lead_score,
-            "lead_quality": lead_quality,
-            "disposable_income": disposable_income,
-            "suggested_emi": suggested_emi,
-            "repayment_capacity": repayment_capacity,
-            "eligible_products": ", ".join(eligible_products),
-            "next_best_action": action,
-            "risk_category": risk,
-            "underwriting_recommendation": underwriting_recommendation
-        })
+    if row["risk_category"] == "Low":
+        return (
+            "Proceed with document verification and affordability checks."
+        )
 
-    return pd.DataFrame(results)
+    if row["risk_category"] == "Medium":
+        return (
+            "Perform enhanced underwriting review before any lending decision."
+        )
+
+    return (
+        "Manual underwriting review required; do not proceed without "
+        "additional verification."
+    )
+
+
+def analyze_prospects() -> pd.DataFrame:
+    df = _load_dataset().copy()
+
+    df["disposable_income"] = (
+        df["monthly_income"] - df["monthly_expenses"]
+    ).clip(lower=0)
+
+    repayment_results = df["disposable_income"].apply(
+        _calculate_repayment_capacity
+    )
+
+    df["suggested_emi"] = repayment_results.apply(
+        lambda result: result[0]
+    )
+
+    df["repayment_capacity"] = repayment_results.apply(
+        lambda result: result[1]
+    )
+
+    df["lead_score"] = df.apply(
+        _calculate_lead_score,
+        axis=1,
+    )
+
+    df["lead_quality"] = df["lead_score"].apply(
+        _classify_lead_quality
+    )
+
+    df["risk_category"] = df.apply(
+        _calculate_risk_category,
+        axis=1,
+    )
+
+    df["eligible_products"] = df.apply(
+        _recommend_products,
+        axis=1,
+    )
+
+    df["next_best_action"] = df.apply(
+        _next_best_action,
+        axis=1,
+    )
+
+    df["underwriting_recommendation"] = df.apply(
+        _underwriting_recommendation,
+        axis=1,
+    )
+
+    return df.sort_values(
+        by="lead_score",
+        ascending=False,
+    ).reset_index(drop=True)

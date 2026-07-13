@@ -1,3 +1,5 @@
-streamlit
-pandas
-plotly
+streamlit>=1.45,<2.0
+pandas>=2.2,<3.0
+plotly>=6.0,<7.0
+google-adk>=1.0,<3.0
+google-genai>=1.0,<2.0
